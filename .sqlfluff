@@ -1,0 +1,22 @@
+[sqlfluff]
+dialect = postgres
+# M0 dùng templater jinja vì chưa có dbt project.
+# Từ M5 (dbt init) sẽ đổi sang: templater = dbt
+templater = jinja
+max_line_length = 120
+exclude_rules = ST06
+
+[sqlfluff:indentation]
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = upper
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = upper
+
+[sqlfluff:rules:capitalisation.types]
+extended_capitalisation_policy = upper

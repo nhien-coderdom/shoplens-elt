@@ -1,0 +1,22 @@
+# PostgreSQL local cho phát triển offline: một container, hai database
+# "shop" (giả lập Neon) và "warehouse" (giả lập Supabase).
+services:
+  postgres:
+    image: postgres:16
+    container_name: shoplens-pg
+    environment:
+      POSTGRES_USER: shoplens
+      POSTGRES_PASSWORD: shoplens
+      POSTGRES_DB: shop
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shoplens -d shop"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
