@@ -1,13 +1,13 @@
 # ShopLens – Nhật ký xây dựng
 
 File này ghi lại **những gì đã thực hiện** ở từng module, theo kế hoạch 13 module (M0–M12).
-Mỗi module ghi: mục tiêu, việc đã làm, file tạo ra, cách kiểm tra, quyết định kỹ thuật,
-và việc còn treo.
+Mỗi module ghi: mục tiêu, giải thích cho người mới, việc đã làm, file tạo ra, cách kiểm tra,
+quyết định kỹ thuật, và việc còn treo.
 
 | Module | Trạng thái | PR | Ngày |
 |---|---|---|---|
-| M0. Repo & hạ tầng | 🟡 Code xong, chờ tạo Neon/Supabase | – | 2026-12-14 |
-| M1. Business Requirements | ⚪ Chưa bắt đầu | | |
+| M0. Repo & hạ tầng | ✅ Merged (còn chờ tạo Neon/Supabase để kiểm tra kết nối thật) | [#1](https://github.com/nhien-coderdom/shoplens-elt/pull/1) | 2026-12-16 |
+| M1. Business Requirements | 🟡 PR đang mở | [#2](https://github.com/nhien-coderdom/shoplens-elt/pull/2) | 2026-12-16 |
 | M2. OLTP nguồn | ⚪ Chưa bắt đầu | | |
 | M3. Simulator | ⚪ Chưa bắt đầu | | |
 | M4. Ingestion dlt | ⚪ Chưa bắt đầu | | |
@@ -25,6 +25,17 @@ và việc còn treo.
 ## M0. Repo & hạ tầng
 
 **Mục tiêu:** có repo chạy được và kết nối được cả hai database trước khi viết dòng SQL đầu tiên.
+
+### Giải thích cho người mới
+
+- **Vì sao hai database?** Neon đóng vai *database vận hành* của cửa hàng (OLTP): app ghi/sửa từng đơn, chỉ giữ
+  trạng thái hiện tại. Supabase đóng vai *warehouse* (OLAP) của team data: nhận bản sao dữ liệu, giữ lịch sử,
+  tối ưu cho câu hỏi tổng hợp. Không chạy truy vấn phân tích nặng trên DB production để khỏi làm chậm app.
+- **Vì sao dùng cloud?** Pipeline chạy trên GitHub Actions (máy chủ trên internet), nên database phải truy cập
+  được qua internet; laptop không bật 24/7. Docker local chỉ để thử offline.
+- **uv / uv.lock**: quản lý Python và thư viện; file lock đảm bảo mọi máy cài cùng phiên bản.
+- **Linter (ruff, sqlfluff)**: tự kiểm tra code đúng chuẩn. **CI**: GitHub tự chạy linter mỗi khi mở PR.
+- **.env**: chứa mật khẩu, không bao giờ commit; `.env.example` là mẫu để sao chép.
 
 ### Việc đã làm
 
@@ -71,7 +82,7 @@ README.md  docs/BUILD_LOG.md
 | `check_connections.py` với 2 database Postgres 16 local | ✅ cả hai `[OK]`, exit 0 |
 | `check_connections.py` với mật khẩu sai | ✅ báo `[FAIL]` đúng database lỗi, exit 1 |
 | `check_connections.py` với Neon + Supabase thật | ⏳ chờ tạo project |
-| CI xanh trên PR đầu tiên | ⏳ chờ repo GitHub |
+| CI xanh trên PR đầu tiên | ✅ PR #1 xanh, merge 2026-12-16 |
 
 ### Quyết định kỹ thuật
 
@@ -104,3 +115,62 @@ Realtime). Pipeline ShopLens là Python nên **không dùng** các file này; `.
 `.gitignore`, `neon.ts`/`package.json` không commit.
 - [ ] Bảo vệ nhánh `main` (Settings → Branches: require PR + status check `Lint (ruff + sqlfluff)`),
       bật Secret scanning / Push protection.
+
+---
+
+## M1. Business Requirements
+
+**Mục tiêu:** chốt phạm vi trước khi code, để mọi model sau này đều truy được về một câu hỏi Q.
+
+### Giải thích cho người mới
+
+- **Business requirements** là bản thỏa thuận với người dùng nghiệp vụ: ai dùng dữ liệu, họ cần trả lời câu hỏi
+  gì, và cái gì *không* làm. Thiếu bước này, dự án dễ "phình" vô tận và dashboard không ai dùng.
+- **Metric definitions**: một định nghĩa duy nhất cho mỗi KPI. Ví dụ "GMV có trừ đơn hủy không?", "khách hàng là
+  `customer_id` hay `customer_unique_id`?". Ghi rõ từ đầu để mọi biểu đồ ra cùng một con số.
+- **Grain**: mức chi tiết của một dòng dữ liệu (ở đây: 1 sản phẩm trong 1 đơn). Sai grain là nguồn gốc của lỗi
+  đếm trùng phổ biến nhất.
+- **Ma trận truy vết Q → mart → dashboard**: bảo đảm mỗi câu hỏi có nơi tính (mart) và nơi hiển thị
+  (dashboard); dùng lại ở M8 (exposures) và M10.
+
+### Việc đã làm
+
+1. `docs/business_requirements.md`
+   - Document control, bối cảnh, 5 mục tiêu, phạm vi trong/ngoài.
+   - Bảng stakeholder → quyết định cần đưa ra → câu hỏi → dashboard.
+   - Q1–Q15 kèm kỹ thuật SQL và mart nguồn; **ma trận truy vết Q → mart → dashboard → loại biểu đồ**.
+   - 11 metric policies (đơn hợp lệ, ghi nhận theo ngày đặt, `safe_divide`, cờ tháng chưa hết…).
+   - **12 giả định đã chốt v1 (G1–G12)**, ví dụ: đơn `unavailable` không tính vào cancel rate mà báo riêng;
+     đúng hạn so theo ngày; mỗi đơn giữ 1 review mới nhất; quy tắc hòa cho top 3 sản phẩm.
+   - Tóm tắt yêu cầu chất lượng dữ liệu và mục Phần mở rộng.
+2. `docs/metric_definitions.md`
+   - 20 KPI, mỗi KPI có công thức SQL, bộ lọc, đơn vị, grain, model nguồn, mart, câu hỏi liên quan.
+   - Quy tắc chấm điểm và 7 phân khúc RFM.
+   - Phụ lục macro `safe_divide` và các dbt var (`min_orders_seller`, `min_reviews_product`, `review_keyword`,
+     `price_buckets`).
+3. README: thêm mục Tài liệu trỏ tới hai file trên.
+
+### File tạo ra / sửa
+
+```
+docs/business_requirements.md   docs/metric_definitions.md   docs/BUILD_LOG.md   README.md
+```
+
+### Kiểm tra
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Mỗi Q1–Q15 có mart và dashboard trong ma trận | ✅ 15/15 |
+| Mỗi KPI ở kế hoạch A3 có định nghĩa trong metric_definitions | ✅ 11/11 (+9 KPI phụ, gồm payment mix cho Q6) |
+| Mọi giả định còn mở đã có quyết định | ✅ G1–G12 |
+| CI lint | ⏳ trên PR #2 |
+
+### Quyết định kỹ thuật
+
+- Q15 tách ra mart riêng `mart_order_heatmap` (kế hoạch ghi là bảng phụ của `mart_sales_monthly`) vì grain khác
+  (thứ × giờ, không theo tháng).
+- Khoảng giá Q6 đặt thành var `price_buckets` để đổi mà không sửa SQL.
+
+### Còn treo
+
+- [ ] Bạn đọc lại G1–G12 và metric policies; muốn đổi gì thì sửa trước khi merge PR #2, sau đó coi như "chốt v1".
