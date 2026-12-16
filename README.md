@@ -38,18 +38,26 @@ flowchart LR
 
 Yêu cầu: Python 3.12, [uv](https://docs.astral.sh/uv/), (tùy chọn) Docker.
 
+Cài uv trên Windows (PowerShell) – trình cài chính thức tự thêm uv vào PATH:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+# mở lại terminal rồi kiểm tra
+uv --version
+```
+
 ```bash
 git clone https://github.com/<you>/shoplens-elt.git
 cd shoplens-elt
 uv sync                       # tạo .venv và cài toàn bộ dependency theo uv.lock
-cp .env.example .env          # điền SOURCE_DB_URL và WAREHOUSE_*
+cp .env.example .env          # điền DATABASE_URL (Neon) và WAREHOUSE_* (Supabase)
 uv run python scripts/check_connections.py
 ```
 
 Kết quả mong đợi:
 
 ```
-[OK]   Source (Neon)          db=shop user=... postgres=17.x
+[OK]   Source (Neon)          db=neondb user=neondb_owner postgres=17.x
 [OK]   Warehouse (Supabase)   db=postgres user=... postgres=17.x
 Tất cả kết nối OK.
 ```

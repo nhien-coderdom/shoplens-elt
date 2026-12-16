@@ -84,8 +84,23 @@ README.md  docs/BUILD_LOG.md
 
 ### Còn treo (cần tài khoản của bạn)
 
-- [ ] Tạo project **Neon**, database `shop` → điền `SOURCE_DB_URL`.
+- [x] Tạo project **Neon** `shoplens_db` (database mặc định `neondb`, branch `production`) → `DATABASE_URL` trong `.env`.
 - [ ] Tạo project **Supabase** (warehouse) → điền `WAREHOUSE_*` (Session pooler).
-- [ ] Chạy `check_connections.py` ra OK cho cả hai.
+- [ ] Chạy `check_connections.py` ra OK cho cả hai (Neon đã OK).
+
+### Sự cố khi cài trên Windows (2026-12-16) và cách xử lý
+
+| # | Sự cố | Nguyên nhân | Cách xử lý |
+|---|---|---|---|
+| 1 | Neon CLI không cài được plugin cho Codex / VS Code | Tích hợp tùy chọn của Neon cho công cụ AI | Bỏ qua – không ảnh hưởng pipeline |
+| 2 | Neon agent skills cần Node ≥ 22.20 (máy có 20.19) | Tùy chọn của Neon CLI | Bỏ qua, hoặc `nvm install 22` → `nvm use 22` |
+| 3 | `failed to resolve host 'aws-0-REGION.pooler.supabase.com'` | `WAREHOUSE_*` còn là giá trị mẫu | Tạo project Supabase, điền Session pooler vào `.env` |
+| 4 | `UnicodeEncodeError` khi chạy `check_connections.py` | Console Windows dùng cp1258, không in được tiếng Việt | Script ép `sys.stdout` sang UTF-8 |
+| 5 | `'uv' is not recognized` | Cài uv bằng `pip --user`, thư mục Scripts không nằm trong PATH | Cài bằng trình cài chính thức (README), tự thêm PATH |
+| 6 | Neon cấp database `neondb`, tài liệu ghi `shop` | Neon tạo sẵn `neondb` cho mỗi project | Dùng luôn `neondb`; script đọc `DATABASE_URL` do `neon deploy` tạo, `SOURCE_DB_URL` chỉ để ghi đè |
+
+Ghi chú: `neon init/deploy` còn tạo `neon.ts`, `package.json`, `node_modules/`, `.neon` (cấu hình app Node + Neon
+Realtime). Pipeline ShopLens là Python nên **không dùng** các file này; `.neon` và `node_modules/` đã vào
+`.gitignore`, `neon.ts`/`package.json` không commit.
 - [ ] Bảo vệ nhánh `main` (Settings → Branches: require PR + status check `Lint (ruff + sqlfluff)`),
       bật Secret scanning / Push protection.

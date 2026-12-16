@@ -28,7 +28,9 @@ def _require(name: str) -> str:
 
 
 def source_conninfo() -> str:
-    return _require("SOURCE_DB_URL")
+    # SOURCE_DB_URL (nếu đặt) ghi đè, ví dụ khi dev bằng docker-compose.
+    # Mặc định dùng DATABASE_URL mà Neon CLI (`neon deploy`) ghi vào .env.
+    return os.getenv("SOURCE_DB_URL") or _require("DATABASE_URL")
 
 
 def warehouse_conninfo() -> str:
@@ -59,6 +61,9 @@ def check(label: str, get_conninfo) -> bool:
 
 
 def main() -> int:
+    # Console Windows (cp1252/cp1258) không in được tiếng Việt có dấu → ép UTF-8.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     load_dotenv(ROOT / ".env")
     results = [
         check("Source (Neon)", source_conninfo),
