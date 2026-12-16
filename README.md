@@ -61,6 +61,12 @@ docker compose up -d          # Postgres 16 với 2 database: shop và warehouse
 # dùng khối "Dev local" trong .env.example
 ```
 
+## Tài liệu
+
+- [Business requirements (Q1–Q15)](docs/business_requirements.md)
+- [Metric definitions](docs/metric_definitions.md)
+- [Nhật ký xây dựng theo module](docs/BUILD_LOG.md)
+
 ## Cấu trúc repo
 
 ```
