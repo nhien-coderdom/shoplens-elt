@@ -129,7 +129,7 @@ README.md  docs/BUILD_LOG.md
      đúng hạn so theo ngày; mỗi đơn giữ 1 review mới nhất; quy tắc hòa cho top 3 sản phẩm.
    - Tóm tắt yêu cầu chất lượng dữ liệu và mục Phần mở rộng.
 2. `docs/metric_definitions.md`
-   - 19 KPI, mỗi KPI có công thức SQL, bộ lọc, đơn vị, grain, model nguồn, mart, câu hỏi liên quan.
+   - 20 KPI, mỗi KPI có công thức SQL, bộ lọc, đơn vị, grain, model nguồn, mart, câu hỏi liên quan.
    - Quy tắc chấm điểm và 7 phân khúc RFM.
    - Phụ lục macro `safe_divide` và các dbt var (`min_orders_seller`, `min_reviews_product`, `review_keyword`,
      `price_buckets`).
@@ -146,7 +146,7 @@ docs/business_requirements.md   docs/metric_definitions.md   docs/BUILD_LOG.md  
 | Kiểm tra | Kết quả |
 |---|---|
 | Mỗi Q1–Q15 có mart và dashboard trong ma trận | ✅ 15/15 |
-| Mỗi KPI ở kế hoạch A3 có định nghĩa trong metric_definitions | ✅ 11/11 (+8 KPI phụ) |
+| Mỗi KPI ở kế hoạch A3 có định nghĩa trong metric_definitions | ✅ 11/11 (+9 KPI phụ, gồm payment mix cho Q6) |
 | Mọi giả định còn mở đã có quyết định | ✅ G1–G12 |
 | CI lint | ⏳ trên PR #2 |
 

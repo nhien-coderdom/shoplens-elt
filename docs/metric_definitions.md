@@ -184,7 +184,26 @@ trong insights report. Mart `mart_customer_rfm`, câu hỏi Q9.
 
 `safe_divide(COUNT(*) FILTER (WHERE review_score <= 2), COUNT(*))` trên `fct_reviews`. Q5, Q14.
 
-## 6. Người bán
+## 6. Thanh toán
+
+### Payment mix (Q6)
+
+| | |
+|---|---|
+| Grain | 1 dòng / `price_bucket` × `payment_type` |
+| `price_bucket` | Theo GMV của đơn (tổng `price + freight_value` các item), chia bằng var `price_buckets` (G7) |
+| `orders` | `COUNT(DISTINCT order_id)` có ít nhất một lần thanh toán bằng `payment_type` đó |
+| `payment_value` | `SUM(payment_value)` theo `payment_type` |
+| `payment_share` | `safe_divide(payment_value, SUM(payment_value) OVER (PARTITION BY price_bucket))` |
+| `avg_installments` | `AVG(payment_installments)` chỉ trên dòng `payment_type = 'credit_card'` (các loại khác luôn = 1) |
+| `installments_dist` | Số đơn theo nhóm kỳ trả góp `1`, `2–3`, `4–6`, `7–10`, `> 10` (chỉ thẻ tín dụng) |
+| Bộ lọc | Đơn hợp lệ; `not_defined` giữ lại, hiển thị "Không xác định" (G6) |
+| Đơn vị | BRL, %, kỳ |
+| Model nguồn | `fct_payments` join `fct_orders` (trạng thái) và `fct_order_items` (GMV đơn) |
+| Mart | `mart_payment_mix` |
+| Ghi chú | Một đơn trả bằng nhiều phương thức được đếm ở mỗi phương thức, nên tổng `orders` theo `payment_type` có thể > tổng số đơn; tỷ trọng tính theo `payment_value` để cộng đủ 100%. |
+
+## 7. Người bán
 
 ### Seller scorecard (Q10)
 
@@ -198,7 +217,7 @@ trong insights report. Mart `mart_customer_rfm`, câu hỏi Q9.
 | `late_rate` | 1 − on-time rate trên các đơn đã giao của người bán |
 | `is_ranked` | `orders >= min_orders_seller` |
 
-## 7. Địa lý
+## 8. Địa lý
 
 ### Same-state rate (Q13)
 
