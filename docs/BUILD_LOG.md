@@ -6,9 +6,9 @@ quyết định kỹ thuật, và việc còn treo.
 
 | Module | Trạng thái | PR | Ngày |
 |---|---|---|---|
-| M0. Repo & hạ tầng | ✅ Merged (còn chờ tạo Neon/Supabase để kiểm tra kết nối thật) | [#1](https://github.com/nhien-coderdom/shoplens-elt/pull/1) | 2026-12-16 |
-| M1. Business Requirements | 🟡 PR đang mở | [#2](https://github.com/nhien-coderdom/shoplens-elt/pull/2) | 2026-12-16 |
-| M2. OLTP nguồn | ⚪ Chưa bắt đầu | | |
+| M0. Repo & hạ tầng | ✅ Merged | [#1](https://github.com/nhien-coderdom/shoplens-elt/pull/1) | 2026-12-16 |
+| M1. Business Requirements | ✅ Merged | [#2](https://github.com/nhien-coderdom/shoplens-elt/pull/2) | 2026-12-16 |
+| M2. OLTP nguồn | ✅ Đã nạp Neon, chờ bạn push | – | 2026-12-18 |
 | M3. Simulator | ⚪ Chưa bắt đầu | | |
 | M4. Ingestion dlt | ⚪ Chưa bắt đầu | | |
 | M5. Bronze & Staging | ⚪ Chưa bắt đầu | | |
@@ -174,3 +174,104 @@ docs/business_requirements.md   docs/metric_definitions.md   docs/BUILD_LOG.md  
 ### Còn treo
 
 - [ ] Bạn đọc lại G1–G12 và metric policies; muốn đổi gì thì sửa trước khi merge PR #2, sau đó coi như "chốt v1".
+
+---
+
+## M2. OLTP nguồn
+
+**Mục tiêu:** 9 bảng Olist nằm trong Neon như một database production thật, có ràng buộc và cột audit.
+
+### Giải thích cho người mới
+
+- **DDL** (Data Definition Language) là các lệnh `CREATE TABLE …` mô tả cấu trúc bảng: cột, kiểu dữ liệu,
+  khóa chính (PK – định danh duy nhất mỗi dòng), khóa ngoại (FK – dòng con phải trỏ tới dòng cha có thật).
+- **Cột audit** `created_at`, `updated_at`, `is_deleted`: database thật luôn có. `updated_at` được trigger tự cập
+  nhật mỗi khi sửa dòng – nhờ đó ở M4 dlt chỉ cần chép các dòng có `updated_at` mới hơn lần trước (incremental).
+  `is_deleted` là "xóa mềm": đánh dấu thay vì xóa thật, để vẫn giữ lịch sử.
+- **Replay**: Olist là dữ liệu 2016–2018 đã "đóng băng". Để giả lập một cửa hàng đang chạy, ta dịch toàn bộ thời
+  gian lên cho ngày cutoff (mặc định 2018-06-30) trùng với *hôm qua*. Phần trước cutoff nạp vào `shop` như đã xảy
+  ra; phần sau cutoff cất vào `replay_queue`, mỗi ngày simulator (M3) "phát hành" thêm một ngày.
+- **Schema** là "thư mục" trong một database. Neon cấp database `neondb`, ta tạo 2 schema: `shop` (dữ liệu cửa
+  hàng) và `replay_queue` (dữ liệu tương lai).
+
+### Việc đã làm
+
+1. `source_db/ddl.sql`
+   - Schema `shop`: 9 bảng giữ nguyên tên cột Olist (kể cả lỗi chính tả `lenght`), thêm 3 cột audit cho mọi bảng.
+   - Khóa chính: `order_items (order_id, order_item_id)`, `order_payments (order_id, payment_sequential)`,
+     `order_reviews (review_id, order_id)` vì `review_id` bị trùng giữa các đơn; `geolocation` thêm `geo_id`
+     tự tăng.
+   - Khóa ngoại: order_items → orders, products, sellers; orders → customers; payments, reviews → orders.
+   - CHECK: `order_status` thuộc 8 trạng thái, tiền không âm, `review_score` 1–5.
+   - Trigger `set_updated_at` trên cả 9 bảng; index trên `updated_at` (cho dlt) và các cột join.
+   - Schema `replay_queue`: `customers`, `orders`, `order_items`, `order_payments`, `order_reviews` (chưa phát
+     hành), `order_updates` (đơn đã phát hành nhưng còn mốc tương lai, lưu trạng thái "thật"), `load_meta`
+     (cutoff gốc, cutoff sau dịch, số ngày dịch – M3 cần).
+2. `source_db/load_initial.py`
+   - Đọc 9 CSV, chuẩn hóa: zip prefix đủ 5 chữ số, cột số nguyên có NaN ép về `Int64`, file translation có BOM.
+   - Dịch thời gian `offset_days = (hôm qua − cutoff)` cho mọi cột thời gian.
+   - Đơn đặt trước 00:00 hôm nay → `shop`; mốc `approved/carrier/delivered` rơi vào tương lai → `NULL`, trạng thái
+     lùi tương ứng (delivered → shipped → approved → created), bản "thật" lưu vào `replay_queue.order_updates`.
+   - Đơn sau cutoff (kèm khách, items, payments) → `replay_queue`. Review chỉ phát hành khi đã có câu trả lời
+     (`review_answer_timestamp`) trước cutoff.
+   - Bỏ dòng `geolocation` trùng hoàn toàn (tiết kiệm dung lượng free tier; `--geo-full` để giữ).
+   - In bảng cân đối **CSV = shop + replay_queue + bị loại** cho từng bảng; lệch thì dừng, không ghi DB.
+   - Ghi bằng `COPY` (nhanh), trong **một transaction**: lỗi giữa chừng thì không để lại dữ liệu dở dang.
+   - Bắt buộc `--reset` (vì xóa schema cũ); `--dry-run` để xem số dòng mà không ghi.
+
+### Cách chạy
+
+1. Tải bộ dữ liệu [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+   (cần tài khoản Kaggle), giải nén 9 file CSV vào `data/raw/` (thư mục này đã bị `.gitignore` chặn).
+2. Xem trước: `uv run python source_db/load_initial.py --dry-run`
+3. Nạp thật: `uv run python source_db/load_initial.py --reset`
+
+### Kiểm tra
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `ruff`, `sqlfluff lint source_db/ddl.sql` | ✅ pass |
+| Chạy trên dữ liệu giả lập 2.000 đơn (cùng cấu trúc Olist) với Postgres 16 local | ✅ cân đối 9/9 bảng, COPY qua FK không lỗi |
+| Không đơn nào trong `shop.orders` có mốc ≥ hôm nay | ✅ 0 dòng |
+| Review nhiều dòng / có dấu ngoặc kép, zip 5 chữ số, cột số nguyên | ✅ |
+| Trigger `updated_at` đổi khi UPDATE | ✅ |
+| Nạp dữ liệu Olist thật vào Neon (2026-12-18, 33 giây) | ✅ cân đối 9/9 bảng, không lỗi khóa ngoại |
+| Dung lượng database Neon sau khi nạp | 247 MB |
+
+### Quyết định kỹ thuật
+
+- **Dùng schema `shop` trong database `neondb`** thay vì tạo database riêng `shop`: gói free của Neon đủ dùng,
+  connection string giữ nguyên.
+- **Cutoff mặc định 2018-06-30**: sau ngày này còn ~2 tháng dữ liệu dày, đủ cho simulator chạy hằng ngày khoảng
+  2 tháng; đổi bằng `--cutoff`.
+- **Phát hành review theo ngày trả lời** (không theo ngày tạo) để review đã nạp luôn đầy đủ, không phải cập nhật lại.
+- **Đơn `canceled`/`unavailable`/`invoiced`/`processing` giữ nguyên trạng thái** khi lùi thời gian: Olist không
+  có mốc thời gian cho các trạng thái này nên không suy ngược được.
+- **Không nạp `category_translation` bằng dlt ở M4** (sẽ là seed dbt), nhưng vẫn có trong `shop` cho đủ 9 bảng.
+
+### Kết quả nạp thật (2026-12-18)
+
+Cutoff gốc 2018-06-30 → 2026-12-17, dịch 3.092 ngày. Đơn trong `shop` có ngày đặt từ 2025-02-21 tới 2026-12-17.
+
+| Bảng | CSV | shop | replay_queue | Bị loại |
+|---|---:|---:|---:|---:|
+| category_translation | 71 | 71 | 0 | 0 |
+| products | 32.951 | 32.951 | 0 | 0 |
+| sellers | 3.095 | 3.095 | 0 | 0 |
+| customers | 99.441 | 86.617 | 12.824 | 0 |
+| geolocation | 1.000.163 | 738.332 | 0 | 261.831 (trùng hoàn toàn) |
+| orders | 99.441 | 86.617 | 12.824 | 0 |
+| order_items | 112.650 | 98.309 | 14.341 | 0 |
+| order_payments | 103.886 | 90.661 | 13.225 | 0 |
+| order_reviews | 99.224 | 83.907 | 15.317 | 0 |
+
+`replay_queue.order_updates`: 1.713 đơn chờ lấp mốc thời gian.
+
+Trạng thái trong `shop.orders`: delivered 82.262 · shipped 2.206 · unavailable 584 · canceled 481 · approved 455 ·
+processing 300 · invoiced 278 · created 51.
+
+Nhận xét: `review_id` trùng nhưng khóa ghép `(review_id, order_id)` không trùng dòng nào (0 bị loại); 26% dòng
+geolocation là bản sao y hệt nên bỏ đi giảm đáng kể dung lượng.
+
+**Tiêu chí "Hoàn thành khi" đạt:** CSV = shop + replay_queue + bị loại cho cả 9 bảng; COPY qua đủ khóa ngoại;
+số dòng thật đã ghi vào Document Control.

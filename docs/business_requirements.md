@@ -21,7 +21,7 @@ thì không cần tồn tại.
 | Primary users | CEO/Head of Commercial, Category Manager, Operations/Logistics Lead, CRM/Marketing, Seller Success |
 | Source | Database OLTP `shop` (PostgreSQL trên Neon), 9 bảng Olist |
 | Grain chính | Một dòng = một sản phẩm trong một đơn (`order_id` + `order_item_id`) |
-| Kích thước | ~100 nghìn đơn, ~112 nghìn order items, ~33 nghìn sản phẩm, ~3 nghìn người bán *(số chính xác ghi lại ở M2 sau khi nạp)* |
+| Kích thước | 99.441 đơn, 112.650 order items, 103.886 thanh toán, 99.224 review, 32.951 sản phẩm, 3.095 người bán *(đếm từ CSV gốc ở M2, 2026-12-18; sau replay: 86.617 đơn đã phát hành, 12.824 đơn trong hàng đợi)* |
 | Đơn vị tiền | BRL (Real Brazil), không quy đổi |
 | Delivery style | Dashboard định kỳ, scorecard, phân khúc khách hàng, phân tích ad-hoc |
 | Tần suất cập nhật | Hằng ngày (pipeline chạy mỗi sáng trên GitHub Actions) |
